@@ -92,7 +92,7 @@ public static class TextFileStore
         if (await FingerprintAsync(path) != expected) throw new FileConflictException(path);
     }
 
-    private static async Task<byte[]> ReadBytesAsync(string path, CancellationToken cancellationToken = default)
+    internal static async Task<byte[]> ReadBytesAsync(string path, CancellationToken cancellationToken = default)
     {
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length > MaximumFileBytes) throw new IOException("This version supports text files up to 16 MiB.");

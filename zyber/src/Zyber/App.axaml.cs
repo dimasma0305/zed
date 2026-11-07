@@ -79,8 +79,7 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new MainWindow(desktop.Args ?? [], new RecentProjects(RecentProjects.DefaultStoragePath));
-            if (desktop.Args is null || desktop.Args.Length == 0) window.NewDocument();
+            var window = new MainWindow(desktop.Args ?? [], new RecentProjects(RecentProjects.DefaultStoragePath), sessionDirectory: WorkspaceSessionStore.DefaultDirectory);
             desktop.MainWindow = window;
         }
         base.OnFrameworkInitializationCompleted();

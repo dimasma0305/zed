@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
 {
     public WorkspaceState State { get; } = new();
     public LanguageFeatures Code { get; }
+    public WorkspaceRecovery? Recovery { get; }
     private readonly SearchPanel searchPanel;
     private EditorTab? displayedTab;
     private bool busy;
@@ -40,7 +41,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow() : this([]) { }
 
-    public MainWindow(string[] arguments, RecentProjects? recentProjects = null, Func<LanguageDefinition, LanguageServerConfiguration?>? languageServers = null)
+    public MainWindow(string[] arguments, RecentProjects? recentProjects = null, Func<LanguageDefinition, LanguageServerConfiguration?>? languageServers = null, string? sessionDirectory = null)
     {
         this.recentProjects = recentProjects ?? new RecentProjects(null);
         InitializeComponent();
@@ -74,17 +75,20 @@ public sealed partial class MainWindow : Window
         }
         Editor.TextArea.Caret.PositionChanged += (_, _) => UpdateCaret();
         State.PropertyChanged += StateChanged;
+        if (sessionDirectory is not null) Recovery = new WorkspaceRecovery(this, Editor, sessionDirectory);
         ProjectSearchPanel.ResultRequested += async (_, hit) => await RunAsync(() => OpenSearchResultAsync(hit));
-        Closed += async (_, _) => { OutlineSidebar.Dispose(); GitSidebar.Dispose(); await Code.DisposeAsync(); closed = true; watchDebounce.Stop(); watcher.Dispose(); foreach (var search in State.Tabs.OfType<SearchTab>()) search.Dispose(); terminalDock?.Dispose(); };
+        Closed += async (_, _) => { if (Recovery is not null) await Recovery.DisposeAsync(); OutlineSidebar.Dispose(); GitSidebar.Dispose(); await Code.DisposeAsync(); closed = true; watchDebounce.Stop(); watcher.Dispose(); foreach (var search in State.Tabs.OfType<SearchTab>()) search.Dispose(); terminalDock?.Dispose(); };
         AddHandler(KeyDownEvent, HandleShortcut, RoutingStrategies.Tunnel);
         Closing += WindowClosing;
         Opened += async (_, _) => await RunAsync(async () =>
         {
+            if (Recovery is not null) await Recovery.InitializeAsync();
             foreach (var path in arguments)
             {
                 if (Directory.Exists(path)) await OpenFolderAsync(path);
                 else if (File.Exists(path)) await OpenDocumentAsync(path);
             }
+            if (Recovery is not null && State.Tabs.Count == 0) NewDocument();
         });
     }
 
@@ -330,12 +334,34 @@ public sealed partial class MainWindow : Window
         var active = State.ActiveTab == tab;
         State.Tabs.Remove(tab);
         if (active) State.ActiveTab = State.Tabs.Count == 0 ? null : State.Tabs[Math.Clamp(position, 0, State.Tabs.Count - 1)];
+        if (Recovery?.Available == true) await Recovery.FlushAsync(true);
     }
 
     private async void WindowClosing(object? sender, WindowClosingEventArgs arguments)
     {
         if (closeApproved) return;
         if (busy) { arguments.Cancel = true; return; }
+        if (Recovery?.Available == true)
+        {
+            arguments.Cancel = true;
+            await RunAsync(async () =>
+            {
+                // Prevent edits after the closing recovery snapshot has been captured.
+                var content = Content as Control;
+                var wasEnabled = content?.IsEnabled ?? true;
+                if (content is not null) content.IsEnabled = false;
+                try
+                {
+                    await Recovery.FlushAsync(true);
+                    await Recovery.DisposeAsync();
+                    await Code.DisposeAsync();
+                    closeApproved = true;
+                    Close();
+                }
+                finally { if (content is not null && !closeApproved) content.IsEnabled = wasEnabled; }
+            });
+            return;
+        }
         if (!State.Tabs.Any(tab => tab.IsDirty))
         {
             arguments.Cancel = true;
@@ -353,6 +379,24 @@ public sealed partial class MainWindow : Window
             approved = true;
         });
         if (approved) { await Code.DisposeAsync(); closeApproved = true; Close(); }
+    }
+
+    internal SessionLayout CaptureSessionLayout() => new(
+        double.IsFinite(Width) ? Width : Bounds.Width, double.IsFinite(Height) ? Height : Bounds.Height,
+        WindowState == WindowState.Maximized, 0, WorkspaceLayout.ColumnDefinitions[4].ActualWidth,
+        State.ShowGitPanel ? "git" : State.ShowOutlinePanel ? "outline" : "project", TerminalContainer.IsVisible ? EditorDockLayout.RowDefinitions[2].ActualHeight : terminalHeight, TerminalContainer.IsVisible);
+
+    internal async Task RestoreSessionLayoutAsync(SessionLayout layout)
+    {
+        if (double.IsFinite(layout.Width)) Width = Math.Clamp(layout.Width, MinWidth, 3840);
+        if (double.IsFinite(layout.Height)) Height = Math.Clamp(layout.Height, MinHeight, 2160);
+        if (layout.Maximized) WindowState = WindowState.Maximized;
+        State.ShowGitPanel = layout.RightPanel == "git";
+        State.ShowOutlinePanel = layout.RightPanel == "outline";
+        if (double.IsFinite(layout.RightWidth)) WorkspaceLayout.ColumnDefinitions[4].Width = new GridLength(Math.Clamp(layout.RightWidth, 0, 900));
+        if (double.IsFinite(layout.TerminalHeight)) terminalHeight = Math.Clamp(layout.TerminalHeight, 80, 1000);
+        if (State.ShowOutlinePanel) await OutlineSidebar.RefreshAsync();
+        if (layout.TerminalVisible) await ToggleTerminalAsync();
     }
 
     public async Task ShowThemesAsync()
@@ -639,7 +683,6 @@ public sealed partial class MainWindow : Window
     private void MinimizeClicked(object? sender, RoutedEventArgs arguments) => WindowState = WindowState.Minimized;
     private void MaximizeClicked(object? sender, RoutedEventArgs arguments) => ToggleMaximize();
     private void CloseWindowClicked(object? sender, RoutedEventArgs arguments) => Close();
-    private void ThreadsSidebarClicked(object? sender, RoutedEventArgs arguments) => WorkspaceLayout.ColumnDefinitions[0].Width = new GridLength(WorkspaceLayout.ColumnDefinitions[0].ActualWidth > 1 ? 0 : 300);
     private void ProjectPanelClicked(object? sender, RoutedEventArgs arguments)
     {
         var hide = State.ShowProjectPanel && WorkspaceLayout.ColumnDefinitions[4].ActualWidth > 1;

@@ -1,14 +1,16 @@
 {
   "reference_commit": "736a40890c15bd16f893c6e67ac7d6dcf2dd2993",
-  "note": "Module inventory, not a claim of feature parity. Every module requires feature-level assessment. Account-only functionality is excluded by user requirement.",
+  "note": "Module inventory, not a claim of feature parity. Every retained module requires feature-level assessment. Zed account services, all AI, debugging, and extension installation/execution are excluded by user requirement. Theme-file compatibility and direct language-server support remain in scope.",
   "modules": [
     {
       "source": "crates/acp_thread",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/acp_tools",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/action_log",
@@ -20,35 +22,43 @@
     },
     {
       "source": "crates/agent",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/agent_servers",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/agent_settings",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/agent_skills",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/agent_ui",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/agent_ui_benchmarks",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/ai_onboarding",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/anthropic",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/askpass",
@@ -80,7 +90,8 @@
     },
     {
       "source": "crates/bedrock",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/bench_metrics",
@@ -132,11 +143,13 @@
     },
     {
       "source": "crates/cloud_llm_client",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/codestral",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/collab",
@@ -168,15 +181,18 @@
     },
     {
       "source": "crates/context_server",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/copilot",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/copilot_chat",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/crashes",
@@ -188,11 +204,13 @@
     },
     {
       "source": "crates/dap",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Debugging excluded by user"
     },
     {
       "source": "crates/dap_adapters",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Debugging excluded by user"
     },
     {
       "source": "crates/db",
@@ -200,19 +218,23 @@
     },
     {
       "source": "crates/debug_adapter_extension",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Debugging excluded by user"
     },
     {
       "source": "crates/debugger_tools",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Debugging excluded by user"
     },
     {
       "source": "crates/debugger_ui",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Debugging excluded by user"
     },
     {
       "source": "crates/deepseek",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/dev_container",
@@ -229,27 +251,33 @@
     },
     {
       "source": "crates/edit_prediction",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/edit_prediction_cli",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/edit_prediction_context",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/edit_prediction_metrics",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/edit_prediction_types",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/edit_prediction_ui",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/editor",
@@ -273,11 +301,13 @@
     },
     {
       "source": "crates/eval_cli",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/eval_utils",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/explorer_command_injector",
@@ -285,27 +315,33 @@
     },
     {
       "source": "crates/extension",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "crates/extension_api",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "crates/extension_cli",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "crates/extension_host",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "crates/extension_suggest",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "crates/extensions_ui",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "crates/feature_flags",
@@ -374,7 +410,8 @@
     },
     {
       "source": "crates/google_ai",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/gpui",
@@ -511,23 +548,28 @@
     },
     {
       "source": "crates/language_extension",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "crates/language_model",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/language_model_core",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/language_models",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/language_models_cloud",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/language_onboarding",
@@ -560,11 +602,13 @@
     },
     {
       "source": "crates/llama_cpp",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/lmstudio",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/lsp",
@@ -605,7 +649,8 @@
     },
     {
       "source": "crates/mistral",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/multi_buffer",
@@ -629,7 +674,8 @@
     },
     {
       "source": "crates/ollama",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/onboarding",
@@ -637,7 +683,8 @@
     },
     {
       "source": "crates/open_ai",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/open_path_prompt",
@@ -645,15 +692,18 @@
     },
     {
       "source": "crates/open_router",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/openai_subscribed",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/opencode",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/outline",
@@ -706,7 +756,8 @@
     },
     {
       "source": "crates/prompt_store",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/proto",
@@ -780,7 +831,8 @@
     },
     {
       "source": "crates/session",
-      "status": "not_assessed"
+      "status": "partial",
+      "note": "Local workspace, buffer recovery, caret/scroll and basic layout persistence implemented; multi-workspace sessions and persisted undo/navigation history remain pending."
     },
     {
       "source": "crates/settings",
@@ -898,7 +950,8 @@
     },
     {
       "source": "crates/theme_extension",
-      "status": "partial"
+      "status": "partial",
+      "note": "Theme-file loading remains in scope; extension package installation/runtime is excluded."
     },
     {
       "source": "crates/theme_importer",
@@ -962,11 +1015,13 @@
     },
     {
       "source": "crates/web_search",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/web_search_providers",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/which_key",
@@ -990,11 +1045,13 @@
     },
     {
       "source": "crates/x_ai",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/x_ai_subscribed",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/zed",
@@ -1014,7 +1071,8 @@
     },
     {
       "source": "crates/zeta_prompt",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "AI excluded by user"
     },
     {
       "source": "crates/zlog",
@@ -1034,19 +1092,23 @@
     },
     {
       "source": "extensions/glsl",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "extensions/html",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "extensions/proto",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "extensions/test-extension",
-      "status": "not_assessed"
+      "status": "excluded",
+      "reason": "Extension installation/execution excluded by user"
     },
     {
       "source": "tooling/compliance",

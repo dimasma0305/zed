@@ -37,6 +37,15 @@ public sealed class EditorTab : WorkspaceTab
         Document.UndoStack.PropertyChanged += (_, _) => { Notify(nameof(IsDirty)); Notify(nameof(Caption)); };
     }
 
+    internal void RestoreRecovery(string text, bool dirty, Encoding encoding)
+    {
+        Document.Text = text;
+        Encoding = encoding;
+        Document.UndoStack.ClearAll();
+        if (dirty) Document.UndoStack.DiscardOriginalFileMarker();
+        else Document.UndoStack.MarkAsOriginalFile();
+    }
+
     public void RecordSave(string path, string fingerprint, string savedText)
     {
         FilePath = path;

@@ -14,19 +14,7 @@
       <Setter Property="Background" Value="{DynamicResource zed.tab.active_background}" />
     </Style>
   </Window.Styles>
-  <Grid x:Name="WorkspaceLayout" RowDefinitions="*,24" ColumnDefinitions="300,1,*,1,240" Background="{DynamicResource zed.background}">
-    <Border Grid.Column="0" Background="{DynamicResource zed.panel.background}">
-      <Grid><StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="16" IsVisible="{Binding NoProject}">
-          <TextBlock Text="Choose one of the options below" FontSize="12" Classes="muted" HorizontalAlignment="Center" />
-          <TextBlock Text="to use the Threads Sidebar" FontSize="12" Classes="muted" HorizontalAlignment="Center" />
-          <Button Content="Open Project  Ctrl-K Ctrl-O" Click="OpenFolderClicked" Classes="quiet" FontSize="14" HorizontalAlignment="Center" />
-          <TextBlock Text="────────  or  ────────" FontSize="11" Classes="muted" HorizontalAlignment="Center" />
-          <Button Content="Clone Repository" Click="CloneRepositoryClicked" Classes="quiet" FontSize="14" HorizontalAlignment="Center" />
-        </StackPanel>
-        <TextBlock Text="Threads" IsVisible="{Binding HasProject}" Classes="muted" FontSize="13" Margin="16,12" VerticalAlignment="Top" />
-      </Grid>
-    </Border>
-    <GridSplitter Grid.Column="1" ResizeDirection="Columns" MinWidth="1" Width="1" Background="{DynamicResource zed.border.variant}" />
+  <Grid x:Name="WorkspaceLayout" RowDefinitions="*,24" ColumnDefinitions="0,0,*,1,240" Background="{DynamicResource zed.background}">
     <Grid Grid.Column="2" RowDefinitions="32,32,*">
       <Border Grid.Row="0" Background="{DynamicResource zed.title_bar.background}" PointerPressed="TitlePointerPressed" DoubleTapped="TitleDoubleTapped">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
@@ -125,9 +113,8 @@
           <Button Click="CloseWindowClicked" Classes="quiet" Width="40" FontSize="16" ToolTip.Tip="Close window" ><views:ZedIcon Kind="close" /></Button>
         </StackPanel>
     <Border Grid.Row="1" Grid.ColumnSpan="5" Background="{DynamicResource zed.status_bar.background}" BorderBrush="{DynamicResource zed.border}" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="300,*,Auto">
+      <Grid ColumnDefinitions="32,*,Auto">
         <StackPanel Orientation="Horizontal">
-          <Button Content="◧" Click="ThreadsSidebarClicked" Classes="quiet" Padding="8,0" ToolTip.Tip="Toggle threads sidebar" />
           <Button Content="◷" Click="RecentProjectsClicked" Classes="quiet" Padding="8,0" ToolTip.Tip="Recent projects" />
         </StackPanel>
         <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="11" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

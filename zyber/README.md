@@ -1,7 +1,8 @@
 # Zyber
 
 Zyber is the C#/.NET 10 + Avalonia rewrite of this Zed fork. The target is the
-same appearance and retained functionality, with the application named Zyber.
+same appearance and retained editor functionality, with the application named Zyber.
+AI, debugging, and extension installation/execution are excluded by user request.
 **This is an early, incomplete implementation, not a feature-equivalent Zed
 replacement.** See [FEATURE_PARITY.md](FEATURE_PARITY.md) for the remaining work.
 
@@ -41,6 +42,9 @@ and does not modify the Zed installation or its files.
 - Edit text with selection, undo/redo, indentation, line numbers, syntax
   highlighting, word wrap, and find/replace through AvaloniaEdit.
 - Preserve separate undo histories and cursor positions when switching tabs.
+- Restore the last local workspace, tabs, unsaved text, caret/scroll positions,
+  window size and basic dock layout after restarting. Original files stay unchanged
+  until saved; closing an individual dirty tab still offers Save/Discard/Cancel.
 - Connect installed stdio language servers for automatic/manual plain-text
   completion, diagnostic underlines and a diagnostics tab, hover, definitions,
   references, and formatting. Completion and formatting participate in undo;
@@ -59,9 +63,9 @@ and does not modify the Zed installation or its files.
   source theme values. Zed's RGBA alpha values are preserved.
 - Bundle Zed's Lilex and IBM Plex Sans fonts. Default code size is 15, UI size is
   16, and code line spacing is 1.618. Tabs are 32 pixels and the default project
-  panel is 240 pixels on the right. The screenshot reference guides the 300-pixel
-  threads area, compact title bar, editor toolbar, and resizable bottom dock.
-  The threads area has no AI implementation yet. Exact pixel parity is unverified.
+  panel is 240 pixels on the right. The screenshot reference guides the
+  compact title bar, editor toolbar, and resizable bottom dock. The unused AI
+  Threads sidebar has been removed. Exact pixel parity is unverified.
 
 Press **Ctrl+Shift+P → Theme selector: Toggle** to search themes. Arrow keys
 preview the palette across the editor, panels, and terminal; Enter saves it,
@@ -87,16 +91,34 @@ families are reported without preventing other themes from loading.
 
 Theme files are limited to 8 MiB and 512 variants; scans are limited to 2000
 JSON files per root and eight directory levels. This is theme-file support:
-marketplace installation, icon-theme packages, theme setting overrides, window
-transparency/blur, and exact rendering of every Zed control remain unfinished.
+icon-theme packages, theme setting overrides, window transparency/blur, and exact
+rendering of every retained Zed control remain unfinished. An extension marketplace
+and extension runtime are outside the requested scope.
 
-There is no Zed account or hosted-service connection. Local/API-key AI is part
-of the compatibility target but has **not yet been implemented**.
+There is no Zed account or hosted-service connection. AI—including local/API-key
+providers—and debugging are intentionally outside the compatibility target.
 
 The outline currently covers one active or pinned buffer, with a 5000-symbol limit and
 128 nesting levels. JSON syntax errors are shown in the panel. Workspace-wide
 outlines, Tree-sitter outlines for other languages, and exact
 Zed filtering/ranking remain pending.
+
+## Session recovery
+
+Unsaved buffers are checkpointed approximately once a second after changes and
+before closing the window. Recovery data lives in `%LOCALAPPDATA%/Zyber/session`
+on Windows or `$XDG_STATE_HOME/Zyber/session` (default `~/.local/state/Zyber/session`)
+on Linux. It is local, unencrypted text. A failed closing checkpoint keeps the
+window open. A corrupt saved session is preserved and recovery is disabled for
+that window; normal save prompts remain available. Only one running instance
+owns recovery storage; other instances use normal save prompts.
+
+The last session restores before explicitly supplied startup paths are opened.
+Recovery is limited to 512 buffers, 16 MiB of UTF-8 per recovered buffer and
+128 MiB total. Abrupt termination can lose edits since the last successful
+checkpoint. Undo/navigation history, per-project/multiple-window sessions, diff
+and search tabs, terminal processes and scrollback are not restored. A previously
+visible terminal opens a new shell. This is partial session compatibility.
 
 ## Language servers
 
@@ -136,8 +158,7 @@ The status-bar diagnostic counter opens diagnostics; its tooltip shows server
 status. Hover documentation currently displays plain text, including any Markdown
 markup supplied by a server.
 
-Remaining language work includes automatic server installation, language
-extensions, snippets, completion-item resolution/commands, signature help,
+Remaining language work includes automatic server installation, snippets, completion-item resolution/commands, signature help,
 semantic tokens, code actions, rename/workspace edits, pull diagnostics, and
 configuration/protocol behavior beyond the supported subset. Diagnostics are
 currently tracked for open buffers. This is not complete Zed language parity.
