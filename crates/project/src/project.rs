@@ -449,8 +449,6 @@ pub enum Event {
     },
 }
 
-pub struct AgentLocationChanged;
-
 #[derive(Clone, Debug)]
 pub struct TerminalProjectRequest {
     pub paths: Vec<PathBuf>,
