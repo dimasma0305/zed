@@ -135,7 +135,7 @@ jobs:
   windows:
     if: github.repository == 'dimasma0305/zed'
     runs-on: windows-2022
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
       - name: Install the upstream Rust toolchain on the disposable runner
@@ -146,7 +146,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
+            target/release-fast
           key: pdf-viewer-${{ runner.os }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-windows-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             pdf-viewer-${{ runner.os }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}-windows-
@@ -254,10 +254,12 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        # An optional cache upload must not invalidate a verified release artifact.
+        continue-on-error: true
         if: ${{ !cancelled() && steps.pdf-cache.outputs.cache-hit != 'true' && steps.pdf-cache.outputs.cache-primary-key != '' }}
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
+            target/release-fast
           key: ${{ steps.pdf-cache.outputs.cache-primary-key }}
