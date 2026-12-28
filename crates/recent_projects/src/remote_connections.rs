@@ -965,10 +965,10 @@ mod tests {
         let headless = server_cx.new(|cx| {
             HeadlessProject::new(
                 HeadlessAppState {
-                    session,
+                    session: session.clone(),
                     fs: fs.clone(),
                     http_client: Arc::new(BlockedHttpClient),
-                    node_runtime: NodeRuntime::unavailable(),
+                    managed_resources: HeadlessProject::create_managed_resources(session, cx),
                     languages: Arc::new(language::LanguageRegistry::new(
                         cx.background_executor().clone(),
                     )),
@@ -1008,10 +1008,10 @@ mod tests {
         let other_headless = server_cx.new(|cx| {
             HeadlessProject::new(
                 HeadlessAppState {
-                    session,
+                    session: session.clone(),
                     fs,
                     http_client: Arc::new(BlockedHttpClient),
-                    node_runtime: NodeRuntime::unavailable(),
+                    managed_resources: HeadlessProject::create_managed_resources(session, cx),
                     languages: Arc::new(language::LanguageRegistry::new(
                         cx.background_executor().clone(),
                     )),
