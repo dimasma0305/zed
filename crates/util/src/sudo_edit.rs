@@ -1,7 +1,12 @@
 use anyhow::{Context as _, Result, ensure};
-use nix::unistd::{Uid, User, geteuid, initgroups, setgid, setuid};
+use nix::{
+    errno::Errno,
+    unistd::{AccessFlags, Uid, User, access, geteuid, initgroups, setgid, setuid},
+};
 use std::{
     ffi::CString,
+    fs::OpenOptions,
+    io::{self, BufRead, BufReader, Write},
     os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
     process::Command,
@@ -9,6 +14,47 @@ use std::{
 
 pub fn invoked_by_sudo() -> bool {
     geteuid().is_root() && std::env::var_os("SUDO_UID").is_some()
+}
+
+fn needs_access(path: &Path) -> bool {
+    match path.symlink_metadata() {
+        Ok(metadata) if metadata.is_file() => {
+            matches!(
+                access(path, AccessFlags::R_OK | AccessFlags::W_OK),
+                Err(Errno::EACCES | Errno::EPERM)
+            )
+        }
+        // A non-searchable parent can prevent even stat. sudoedit will check
+        // the path again with its own policy before opening anything.
+        Err(error) => error.kind() == io::ErrorKind::PermissionDenied,
+        _ => false,
+    }
+}
+
+/// Only a positive response from the controlling terminal may start sudoedit.
+/// Never consume piped input, even when sudo has cached credentials.
+pub fn request_access(path: &Path) -> Result<bool> {
+    if !needs_access(path) {
+        return Ok(false);
+    }
+    let Ok(mut terminal) = OpenOptions::new().read(true).write(true).open("/dev/tty") else {
+        eprintln!(
+            "No terminal to request access to {path:?}. Use zed --admin from an interactive terminal."
+        );
+        return Ok(false);
+    };
+    write!(
+        terminal,
+        "Zed needs permission to read or write {path:?}. Edit with sudoedit? [y/N] "
+    )?;
+    terminal.flush()?;
+    let mut answer = String::new();
+    BufReader::new(terminal).read_line(&mut answer)?;
+    ensure!(
+        matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes"),
+        "cancelled opening {path:?}"
+    );
+    Ok(true)
 }
 
 /// Run the system's sudoedit protocol. Neither the editor nor its IPC connection

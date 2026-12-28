@@ -2,24 +2,61 @@ use anyhow::{Context as _, Result, ensure};
 use std::{
     fs::{self, File},
     io::{self, Read as _},
-    os::windows::fs::MetadataExt as _,
+    os::windows::fs::{MetadataExt as _, OpenOptionsExt as _},
     path::{Path, PathBuf},
     process::Command,
 };
 use windows::{
     Win32::{
-        Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT,
+        Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT},
         System::Com::{
             CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
             CoUninitialize,
         },
-        UI::Shell::{
-            FOFX_SHOWELEVATIONPROMPT, FileOperation, IFileOperation, IShellItem,
-            SHCreateItemFromParsingName,
+        UI::{
+            Shell::{
+                FOFX_SHOWELEVATIONPROMPT, FileOperation, IFileOperation, IShellItem,
+                SHCreateItemFromParsingName,
+            },
+            WindowsAndMessaging::{IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_YESNO, MessageBoxW},
         },
     },
     core::HSTRING,
 };
+
+fn needs_access(path: &Path) -> bool {
+    if validate_file(path).is_err() {
+        return false;
+    }
+    // Probe the caller's ACL permissions without creating or truncating a file.
+    // A sharing violation (for example, an exclusive lock) is not an access denial.
+    File::options()
+        .read(true)
+        .write(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+        .open(path)
+        .is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied)
+}
+
+pub fn request_access(path: &Path) -> Result<bool> {
+    if !needs_access(path) {
+        return Ok(false);
+    }
+    let prompt = HSTRING::from(format!(
+        "Zed needs permission to read or write {}.\n\nEdit a working copy? Save and close the tab to apply changes. Windows may ask for administrator approval.",
+        path.display()
+    ));
+    let answer = unsafe {
+        MessageBoxW(
+            None,
+            &prompt,
+            &HSTRING::from("Zed — Protected file"),
+            MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
+        )
+    };
+    ensure!(answer == IDYES, "cancelled opening {path:?}");
+    Ok(true)
+}
 
 pub fn edit(paths: Vec<PathBuf>) -> Result<()> {
     let [file] = paths.as_slice() else {
@@ -149,6 +186,25 @@ fn shell_copy(source: &Path, folder: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_read_only_files_without_changing_contents() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("file.txt");
+        assert!(!needs_access(&path));
+        assert!(!needs_access(directory.path()));
+        fs::write(&path, "original")?;
+        assert!(!needs_access(&path));
+        let original = path.metadata()?.permissions();
+        let mut read_only = original.clone();
+        read_only.set_readonly(true);
+        fs::set_permissions(&path, read_only)?;
+        let denied = needs_access(&path);
+        fs::set_permissions(&path, original)?;
+        assert!(denied);
+        assert_eq!(fs::read(&path)?, b"original");
+        Ok(())
+    }
 
     #[test]
     fn shell_copies_a_file_with_spaces_to_the_requested_folder() -> Result<()> {

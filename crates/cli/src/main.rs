@@ -716,6 +716,8 @@ fn run() -> Result<()> {
     #[cfg(not(target_os = "windows"))]
     let wsl = None;
 
+    #[cfg(any(target_os = "linux", windows))]
+    let mut protected = Vec::new();
     for path in args.paths_to_open() {
         if URL_PREFIX.iter().any(|&prefix| path.starts_with(prefix)) {
             urls.push(path.to_string());
@@ -732,7 +734,33 @@ fn run() -> Result<()> {
         } else if let Some(wsl) = wsl {
             urls.push(format!("file://{}", parse_path_in_wsl(path, wsl)?));
         } else {
+            #[cfg(any(target_os = "linux", windows))]
+            if !args.debug_state && !args.dev_container {
+                #[cfg(target_os = "linux")]
+                use util::sudo_edit::request_access;
+                #[cfg(windows)]
+                use windows_admin::request_access;
+
+                let file = Path::new(path);
+                if request_access(file)? {
+                    protected.push(file.to_owned());
+                    continue;
+                }
+            }
             paths.push(parse_path_with_position(path)?);
+        }
+    }
+
+    #[cfg(any(target_os = "linux", windows))]
+    if !protected.is_empty() {
+        #[cfg(target_os = "linux")]
+        util::sudo_edit::edit(protected, None)?;
+        #[cfg(windows)]
+        for file in protected {
+            windows_admin::edit(vec![file])?;
+        }
+        if paths.is_empty() && urls.is_empty() && diff_paths.is_empty() {
+            return Ok(());
         }
     }
 

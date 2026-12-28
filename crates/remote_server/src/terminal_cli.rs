@@ -67,7 +67,29 @@ pub fn run() -> Result<()> {
     }
     let socket = std::env::var_os("ZED_REMOTE_CLI_SOCKET")
         .context("run this command in a connected Zed SSH terminal")?;
-    let paths = resolve_paths(args.paths, &std::env::current_dir()?)?;
+    let paths = args.paths;
+    #[cfg(target_os = "linux")]
+    let paths = if !args.add && !paths.is_empty() {
+        let mut ordinary = Vec::new();
+        let mut protected = Vec::new();
+        for path in paths {
+            if util::sudo_edit::request_access(&path)? {
+                protected.push(path);
+            } else {
+                ordinary.push(path);
+            }
+        }
+        if !protected.is_empty() {
+            util::sudo_edit::edit(protected, Some(Path::new(&socket)))?;
+            if ordinary.is_empty() {
+                return Ok(());
+            }
+        }
+        ordinary
+    } else {
+        paths
+    };
+    let paths = resolve_paths(paths, &std::env::current_dir()?)?;
     let request = serde_json::to_vec(&Request {
         paths,
         add: args.add,

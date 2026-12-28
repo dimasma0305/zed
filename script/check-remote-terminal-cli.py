@@ -21,6 +21,29 @@ def receive_exact(connection, size):
     return bytes(data)
 
 
+def check_access_prompt(launcher, path, environment):
+    if sys.platform != "linux" or os.geteuid() == 0:
+        return
+    for mode, answer in [(0o400, b"n\n"), (0o200, b"\n"), (0, b"no\n")]:
+        path.chmod(mode)
+        master, slave = os.openpty()
+        try:
+            os.write(master, answer)
+            result = subprocess.run(
+                [str(launcher), str(path)], env=environment,
+                pass_fds=(slave,), preexec_fn=lambda: os.login_tty(slave), timeout=10,
+            )
+            assert result.returncode != 0
+            output = os.read(master, 4096)
+            assert b"Edit with sudoedit?" in output and b"cancelled opening" in output, output
+            assert path.stat().st_mode & 0o777 == mode
+        finally:
+            os.close(master)
+            os.close(slave)
+            path.chmod(0o600)
+        assert path.read_text(encoding="utf-8") == "fixture"
+
+
 def main():
     server = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="zed-cli-check-") as temporary:
@@ -91,6 +114,7 @@ def main():
                         process.kill()
                         process.communicate()
 
+        check_access_prompt(launcher, regular_file, environment)
         for arguments in [["--wait", "--add", "."], ["missing"], ["--new"], ["."]]:
             result = subprocess.run(
                 [str(launcher), *arguments], cwd=folder, env=environment,

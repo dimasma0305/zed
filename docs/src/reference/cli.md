@@ -65,15 +65,21 @@ zed myfile.txt:42:10     # Open at line 42, column 10
 
 ## Editing protected files
 
-Use `zed filename` for ordinary files. For a protected file, run one of the
-following commands from a regular terminal. **Save and close the tab** to
-apply your edits to the original file. Keep the terminal open until the
-command finishes. Saving alone updates only the working copy.
+Run `zed filename` as usual. For an existing regular file that you cannot
+read or write, Zed asks whether to edit a protected copy. Choose **Yes** to
+continue or **No** to cancel. Files you can already edit open immediately.
 
-On Linux, Zed uses the system's `sudoedit` policy. The editor runs as your
-normal user. You need permission to use `sudoedit` for the target file.
+**Save and close the tab** to apply a protected edit to the original file.
+Keep the terminal open until the command finishes. Saving alone updates only
+the working copy.
+
+On Linux, including Linux SSH terminals, answer `y` at the terminal prompt.
+The editor runs as your normal user. You need permission to use `sudoedit`
+for the target file. Without a controlling terminal, Zed keeps your current
+permissions. You can also request protected editing explicitly.
 
 ```sh
+zed /etc/hosts
 zed --admin /etc/hosts
 sudo zed /etc/hosts
 ```
@@ -82,11 +88,13 @@ Use `sudo zed` only with a trusted system installation on sudo's search path.
 For a per-user installation or a Zed SSH terminal, use `zed --admin`.
 The system may reject symbolic links or files inside writable directories.
 
-On Windows, use the CLI in the installation's `bin` folder. Pass one existing
-file at a time. Windows may ask you to confirm replacement and approve the
-copy as an administrator.
+On Windows, use the CLI in the installation's `bin` folder. A dialog asks
+whether to edit a working copy. Windows may ask you to confirm replacement
+and approve the copy as an administrator. Use `--admin` with one file to
+request protected editing explicitly.
 
 ```powershell
+zed "C:\Windows\System32\drivers\etc\hosts"
 zed --admin "C:\Windows\System32\drivers\etc\hosts"
 ```
 
