@@ -52,7 +52,7 @@ jobs:
             pdf-viewer-${{ runner.os }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock') }}
             pdf-viewer-${{ runner.os }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-
       - name: Check Rust formatting
-        run: cargo fmt -p cli -p terminal -p pdf_renderer -p pdf_viewer -p zed -p remote -p remote_server -p project -p worktree -p workspace -p proto -p binary_viewer -p gpui_windows -p fs -p recent_projects -- --check
+        run: cargo fmt -p cli -p terminal -p pdf_renderer -p pdf_viewer -p zed -p remote -p remote_server -p project -p worktree -p workspace -p proto -p binary_viewer -p gpui_platform_windows -p fs -p recent_projects -- --check
       - name: Test the renderer and worker protocol
         run: cargo test --locked -p pdf_renderer
       - name: Build the renderer worker probe
@@ -179,7 +179,7 @@ jobs:
       - name: Verify stale settings cannot restore account controls
         run: cargo test --locked -p title_bar --features settings/standalone test_standalone_hides_account_controls_despite_user_settings
       - name: Test the Windows cursor query fallback
-        run: cargo test --locked -p gpui_windows --features test-support cursor_position_tests
+        run: cargo test --locked -p gpui_platform_windows --features test-support cursor_position_tests
       - name: Test Windows bundled-server upload paths and identity checks
         run: cargo test --locked -p remote --features bundled-remote-server transport::bundled_server::tests
       - name: Test bounded in-memory file transfers
@@ -201,8 +201,11 @@ jobs:
         run: |
           $package = Join-Path $env:RUNNER_TEMP 'conpty.nupkg.zip'
           $extracted = Join-Path $env:RUNNER_TEMP 'conpty-package'
-          curl.exe --fail --location --retry 3 'https://github.com/microsoft/terminal/releases/download/v1.25.1912.0/Microsoft.Windows.Console.ConPTY.1.25.260710002-preview.nupkg' --output $package
+          curl.exe --fail --location --retry 3 'https://github.com/microsoft/terminal/releases/download/v1.25.3131.0/Microsoft.Windows.Console.ConPTY.1.25.261109001.nupkg' --output $package
           if ($LASTEXITCODE -ne 0) { throw 'Failed to download the Windows console runtime' }
+          if ((Get-FileHash $package).Hash -ne '2d4f846e9b59ab85977d4d15022c696b36e5400f6320608be1c75d3d0195fee7') {
+            throw 'ConPTY package checksum mismatch'
+          }
           New-Item -ItemType Directory -Path $extracted -Force | Out-Null
           python -m zipfile -e $package $extracted
           if ($LASTEXITCODE -ne 0) { throw 'Failed to extract the Windows console runtime' }
