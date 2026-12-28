@@ -17,6 +17,8 @@ pub mod shell;
 pub mod shell_builder;
 #[cfg(not(target_family = "wasm"))]
 pub mod shell_env;
+#[cfg(target_os = "linux")]
+pub mod sudo_edit;
 
 pub mod disambiguate;
 pub mod markdown;

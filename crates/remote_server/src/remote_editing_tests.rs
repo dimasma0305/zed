@@ -304,9 +304,15 @@ async fn test_terminal_cli_adds_folders_to_connected_project(
             path!("/cli-folders/with spaces").to_string(),
         ],
     ] {
-        HeadlessProject::open_terminal_folders(headless.clone(), paths, true, server_cx.to_async())
-            .await
-            .unwrap();
+        HeadlessProject::open_terminal_paths(
+            headless.clone(),
+            paths,
+            true,
+            false,
+            server_cx.to_async(),
+        )
+        .await
+        .unwrap();
         cx.run_until_parked();
     }
     project.read_with(cx, |project, cx| {
@@ -329,10 +335,11 @@ async fn test_terminal_cli_adds_folders_to_connected_project(
         vec![path!("/cli-folders/missing").into()],
     ] {
         assert!(
-            HeadlessProject::open_terminal_folders(
+            HeadlessProject::open_terminal_paths(
                 headless.clone(),
                 paths,
                 true,
+                false,
                 server_cx.to_async()
             )
             .await
@@ -346,6 +353,59 @@ async fn test_terminal_cli_adds_folders_to_connected_project(
 }
 
 #[gpui::test]
+async fn test_terminal_cli_routes_files_to_the_existing_project(
+    cx: &mut TestAppContext,
+    server_cx: &mut TestAppContext,
+) {
+    let fs = FakeFs::new(server_cx.executor());
+    fs.insert_tree(
+        path!("/cli"),
+        json!({"file with spaces": "text", "folder": {}}),
+    )
+    .await;
+    let (project, headless) = init_test(&fs, cx, server_cx).await;
+    let _subscription = cx.update(|cx| {
+        cx.subscribe(&project, |_, event, _| {
+            if let project::Event::OpenProjectFromTerminal(request) = event {
+                assert!(request.files && request.wait);
+                assert_eq!(
+                    request.paths,
+                    vec![PathBuf::from(path!("/cli/file with spaces"))]
+                );
+                request.clone().respond(Ok(()));
+            }
+        })
+    });
+    let file = path!("/cli/file with spaces").to_string();
+    let folder = path!("/cli/folder").to_string();
+    HeadlessProject::open_terminal_paths(
+        headless.clone(),
+        vec![file.clone()],
+        false,
+        true,
+        server_cx.to_async(),
+    )
+    .await
+    .unwrap();
+    for paths in [vec![folder.clone()], vec![file, folder]] {
+        assert!(
+            HeadlessProject::open_terminal_paths(
+                headless.clone(),
+                paths,
+                false,
+                true,
+                server_cx.to_async()
+            )
+            .await
+            .is_err()
+        );
+    }
+    project.read_with(cx, |project, cx| {
+        assert_eq!(project.visible_worktrees(cx).count(), 0)
+    });
+}
+
+#[gpui::test]
 async fn test_terminal_cli_opens_a_separate_project_without_adding_worktrees(
     cx: &mut TestAppContext,
     server_cx: &mut TestAppContext,
@@ -354,10 +414,11 @@ async fn test_terminal_cli_opens_a_separate_project_without_adding_worktrees(
     fs.insert_tree(path!("/cli-projects"), json!({"original": {}, "other": {}}))
         .await;
     let (project, headless) = init_test(&fs, cx, server_cx).await;
-    HeadlessProject::open_terminal_folders(
+    HeadlessProject::open_terminal_paths(
         headless.clone(),
         vec![path!("/cli-projects/original").into()],
         true,
+        false,
         server_cx.to_async(),
     )
     .await
@@ -373,9 +434,10 @@ async fn test_terminal_cli_opens_a_separate_project_without_adding_worktrees(
             }
         })
     });
-    HeadlessProject::open_terminal_folders(
+    HeadlessProject::open_terminal_paths(
         headless.clone(),
         vec![path!("/cli-projects/other").into()],
+        false,
         false,
         server_cx.to_async(),
     )
@@ -405,9 +467,10 @@ async fn test_terminal_cli_opens_a_separate_project_without_adding_worktrees(
             }
         })
     });
-    let error = HeadlessProject::open_terminal_folders(
+    let error = HeadlessProject::open_terminal_paths(
         headless,
         vec![path!("/cli-projects/other").into()],
+        false,
         false,
         server_cx.to_async(),
     )

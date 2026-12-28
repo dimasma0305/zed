@@ -467,6 +467,8 @@ pub enum Event {
 #[derive(Clone, Debug)]
 pub struct TerminalProjectRequest {
     pub paths: Vec<PathBuf>,
+    pub files: bool,
+    pub wait: bool,
     response_channel: async_channel::Sender<std::result::Result<(), String>>,
 }
 
@@ -478,7 +480,7 @@ impl TerminalProjectRequest {
 
 impl PartialEq for TerminalProjectRequest {
     fn eq(&self, other: &Self) -> bool {
-        self.paths == other.paths
+        self.paths == other.paths && self.files == other.files && self.wait == other.wait
     }
 }
 
@@ -6215,16 +6217,18 @@ impl Project {
         let paths = envelope.payload.paths;
         anyhow::ensure!(
             !paths.is_empty() && paths.len() <= 64,
-            "expected 1 to 64 folders"
+            "expected 1 to 64 paths"
         );
         anyhow::ensure!(
             paths.iter().map(String::len).sum::<usize>() <= 64 * 1024,
-            "folder paths are too long"
+            "paths are too long"
         );
         let (response_channel, response) = async_channel::bounded(1);
         project.update(&mut cx, |_, cx| {
             cx.emit(Event::OpenProjectFromTerminal(TerminalProjectRequest {
                 paths: paths.into_iter().map(PathBuf::from).collect(),
+                files: envelope.payload.files,
+                wait: envelope.payload.wait,
                 response_channel,
             }));
         });

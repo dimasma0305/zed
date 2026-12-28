@@ -63,6 +63,36 @@ zed myfile.txt:42        # Open at line 42
 zed myfile.txt:42:10     # Open at line 42, column 10
 ```
 
+## Editing protected files
+
+Use `zed filename` for ordinary files. For a protected file, run one of the
+following commands from a regular terminal. **Save and close the tab** to
+apply your edits to the original file. Keep the terminal open until the
+command finishes. Saving alone updates only the working copy.
+
+On Linux, Zed uses the system's `sudoedit` policy. The editor runs as your
+normal user. You need permission to use `sudoedit` for the target file.
+
+```sh
+zed --admin /etc/hosts
+sudo zed /etc/hosts
+```
+
+Use `sudo zed` only with a trusted system installation on sudo's search path.
+For a per-user installation or a Zed SSH terminal, use `zed --admin`.
+The system may reject symbolic links or files inside writable directories.
+
+On Windows, use the CLI in the installation's `bin` folder. Pass one existing
+file at a time. Windows may ask you to confirm replacement and approve the
+copy as an administrator.
+
+```powershell
+zed --admin "C:\Windows\System32\drivers\etc\hosts"
+```
+
+If the original changed during editing or Windows cancels the copy, the CLI
+prints the path to your saved working copy so you can recover your edits.
+
 ## From a Zed SSH Terminal
 
 In a newly opened terminal in a connected Linux or macOS SSH project, `zed`
@@ -79,8 +109,17 @@ zed --add "/home/me/folder with spaces"
 Repeating the same project paths activates the existing project. Your original
 project stays in the sidebar. Use `zed --add path/to/folder` to add folders to the
 terminal's current project instead; those folders appear in its Project Panel.
-This command opens folders only; `--new`, files, diffs, and `--wait` are not
-supported in the remote terminal launcher.
+
+Existing files open as tabs in the connected project. Use separate commands
+for files and folders. Use `--wait` to wait for the file tabs to close.
+The SSH launcher supports `--add` for folders only. It does not support
+`--new` or diffs.
+
+```sh
+zed README.md "notes for today.txt"
+zed --wait ./settings.json
+zed --admin /etc/hosts  # Linux SSH host with sudoedit
+```
 
 Open a new terminal after updating Zed and reconnecting the SSH project. The
 launcher is available for that session; it does not change your shell profile

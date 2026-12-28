@@ -1681,35 +1681,45 @@ impl HeadlessProject {
     }
 
     #[cfg(any(unix, test))]
-    pub(crate) async fn open_terminal_folders(
+    pub(crate) async fn open_terminal_paths(
         this: Entity<Self>,
         paths: Vec<String>,
         add: bool,
+        wait: bool,
         mut cx: AsyncApp,
     ) -> Result<()> {
         anyhow::ensure!(
             !paths.is_empty() && paths.len() <= 64,
-            "expected 1 to 64 folders"
+            "expected 1 to 64 paths"
         );
         let fs = this.read_with(&cx, |this, _| this.fs.clone());
         let mut canonical_paths = Vec::new();
+        let mut files = None;
         for path in paths {
             let path = PathBuf::from(path);
-            anyhow::ensure!(path.is_absolute(), "folder path must be absolute");
+            anyhow::ensure!(path.is_absolute(), "path must be absolute");
             let path = fs.canonicalize(&path).await?;
+            let metadata = fs
+                .metadata(&path)
+                .await?
+                .with_context(|| format!("missing path {}", path.display()))?;
+            anyhow::ensure!(!metadata.is_fifo, "cannot open a pipe");
+            let file = !metadata.is_dir;
             anyhow::ensure!(
-                fs.metadata(&path)
-                    .await?
-                    .is_some_and(|metadata| metadata.is_dir),
-                "{} is not a folder",
-                path.display()
+                files.get_or_insert(file) == &file,
+                "open files and folders in separate commands"
             );
+            anyhow::ensure!(!add || !file, "--add requires folders");
+            anyhow::ensure!(!wait || file, "--wait requires files");
             canonical_paths.push(path);
         }
         if !add {
             let session = this.read_with(&cx, |this, _| this.session.clone());
+            drop(this);
             session
                 .request(proto::OpenProjectFromTerminal {
+                    files: files == Some(true),
+                    wait,
                     project_id: REMOTE_SERVER_PROJECT_ID,
                     paths: canonical_paths
                         .into_iter()

@@ -33,6 +33,8 @@ def main():
         other.mkdir()
         regular_file = root / "file.txt"
         regular_file.write_text("fixture", encoding="utf-8")
+        other_file = folder / "two words.txt"
+        other_file.write_text("second fixture", encoding="utf-8")
         socket_path = root / "cli.sock"
         environment = {
             **os.environ,
@@ -48,6 +50,8 @@ def main():
                 (["."], [folder], {"Ok": None}, 0),
                 ([str(other)], [other], {"Ok": None}, 0),
                 (["--add", "../other", "."], [other, folder], {"Ok": None}, 0),
+                (["../file.txt", "two words.txt"], [regular_file, other_file], {"Ok": None}, 0),
+                (["--wait", str(regular_file)], [regular_file], {"Ok": None}, 0),
                 (["."], [folder], {"Err": "fixture: project is closed"}, 1),
                 (None, [folder], {"Ok": None}, 0),
             ]
@@ -73,6 +77,7 @@ def main():
                         request = json.loads(receive_exact(connection, length))
                         assert request == {
                             "paths": [str(path.resolve()) for path in expected],
+                            "wait": arguments is not None and "--wait" in arguments,
                             "add": arguments is not None and "--add" in arguments,
                         }, request
                         body = json.dumps(response).encode()
@@ -86,7 +91,7 @@ def main():
                         process.kill()
                         process.communicate()
 
-        for arguments in [[str(regular_file)], ["missing"], ["--new"], ["."]]:
+        for arguments in [["--wait", "--add", "."], ["missing"], ["--new"], ["."]]:
             result = subprocess.run(
                 [str(launcher), *arguments], cwd=folder, env=environment,
                 capture_output=True, text=True, timeout=15,
@@ -98,7 +103,7 @@ def main():
         )
         assert help_result.returncode == 0
         assert "current folder" in help_result.stdout
-        print("Remote launcher: 6 IPC/startup cases, 4 error cases and help passed")
+        print("Remote launcher: 8 IPC/startup cases, 4 error cases and help passed")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@
 )]
 
 mod completions;
+#[cfg(windows)]
+mod windows_admin;
 
 use crate::completions::Shell;
 
@@ -65,6 +67,10 @@ Examples:
     after_help = "To read from stdin, append '-', e.g. 'ps axf | zed -'"
 )]
 struct Args {
+    /// Edit protected files using the system permission prompt. Save and close to apply.
+    #[cfg(any(target_os = "linux", windows))]
+    #[arg(long, requires = "paths_with_position", conflicts_with_all = ["diff", "dev_container", "foreground", "askpass", "debug_state", "zed"])]
+    admin: bool,
     /// Wait for all of the given paths to be opened/closed before exiting.
     ///
     /// When opening a directory, waits until the created window is closed.
@@ -315,6 +321,17 @@ mod tests {
         .unwrap();
     }
 
+    #[cfg(any(target_os = "linux", windows))]
+    #[test]
+    fn protected_edit_requires_explicit_file_arguments() {
+        let args = Args::try_parse_from(["zed", "--admin", "file with spaces.txt"]).unwrap();
+        assert!(args.admin);
+        assert_eq!(args.paths_with_position, ["file with spaces.txt"]);
+        assert!(Args::try_parse_from(["zed", "--admin"]).is_err());
+        assert!(Args::try_parse_from(["zed", "--admin", "--diff", "one", "two"]).is_err());
+        assert!(Args::try_parse_from(["zed", "--admin", "--zed", "other"]).is_err());
+    }
+
     #[test]
     fn test_explicit_inputs_do_not_add_current_directory() {
         for paths in [
@@ -486,6 +503,17 @@ fn main() {
 }
 
 fn run() -> Result<()> {
+    #[cfg(target_os = "linux")]
+    if util::sudo_edit::invoked_by_sudo() {
+        #[derive(Parser)]
+        #[command(name = "sudo zed")]
+        struct ProtectedFiles {
+            #[arg(required = true, value_name = "FILE")]
+            files: Vec<PathBuf>,
+        }
+        return util::sudo_edit::edit(ProtectedFiles::parse().files, None);
+    }
+
     #[cfg(unix)]
     util::prevent_root_execution();
 
@@ -515,6 +543,19 @@ fn run() -> Result<()> {
     }
 
     let args = Args::parse();
+
+    #[cfg(any(target_os = "linux", windows))]
+    if args.admin {
+        let files = args
+            .paths_with_position
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        #[cfg(target_os = "linux")]
+        return util::sudo_edit::edit(files, None);
+        #[cfg(windows)]
+        return windows_admin::edit(files);
+    }
 
     // `zed --askpass` Makes zed operate in nc/netcat mode for use with askpass
     if let Some(socket) = &args.askpass {

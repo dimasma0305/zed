@@ -18,13 +18,20 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Parser)]
 #[command(
     name = "zed",
-    about = "Open a project in this Zed window. With no path, open the current folder."
+    about = "Open files or folders in this Zed window. With no path, open the current folder."
 )]
 struct Args {
     /// Add folders to the connected project instead of opening a separate project.
     #[arg(short, long)]
     add: bool,
-    #[arg(value_name = "FOLDERS", value_hint = clap::ValueHint::DirPath)]
+    /// Wait until the opened file tabs are closed.
+    #[arg(short, long, conflicts_with = "add")]
+    wait: bool,
+    /// Edit protected files via sudoedit, applying changes when the tabs close.
+    #[cfg(target_os = "linux")]
+    #[arg(long, conflicts_with = "add")]
+    admin: bool,
+    #[arg(value_name = "PATHS", value_hint = clap::ValueHint::AnyPath)]
     paths: Vec<PathBuf>,
 }
 
@@ -33,24 +40,43 @@ struct Args {
 struct Request {
     paths: Vec<String>,
     add: bool,
+    #[serde(default)]
+    wait: bool,
 }
 
 pub fn run() -> Result<()> {
     let args = Args::parse();
+    #[cfg(target_os = "linux")]
+    if args.admin || util::sudo_edit::invoked_by_sudo() {
+        anyhow::ensure!(!args.add, "sudoedit only opens files");
+        let socket = std::env::var_os("ZED_REMOTE_CLI_SOCKET")
+            .map(PathBuf::from)
+            .or_else(|| {
+                // sudo can clear ZED_REMOTE_CLI_SOCKET and pass only "zed" as
+                // argv[0]. The session socket is beside the launcher symlink.
+                let mut launcher = PathBuf::from(std::env::args_os().next()?);
+                if !launcher.is_absolute() && util::sudo_edit::invoked_by_sudo() {
+                    let command = std::env::var("SUDO_COMMAND").ok()?;
+                    launcher = PathBuf::from(command.split_whitespace().next()?);
+                }
+                (launcher.is_absolute() && launcher.file_name()? == "zed")
+                    .then(|| launcher.with_file_name("cli.sock"))
+            })
+            .context("run this command in a connected Zed SSH terminal")?;
+        return util::sudo_edit::edit(args.paths, Some(&socket));
+    }
     let socket = std::env::var_os("ZED_REMOTE_CLI_SOCKET")
         .context("run this command in a connected Zed SSH terminal")?;
-    let paths = resolve_folders(args.paths, &std::env::current_dir()?)?;
+    let paths = resolve_paths(args.paths, &std::env::current_dir()?)?;
     let request = serde_json::to_vec(&Request {
         paths,
         add: args.add,
+        wait: args.wait,
     })?;
-    anyhow::ensure!(
-        request.len() <= MAX_MESSAGE_BYTES,
-        "folder paths are too long"
-    );
+    anyhow::ensure!(request.len() <= MAX_MESSAGE_BYTES, "paths are too long");
     let mut stream = std::os::unix::net::UnixStream::connect(socket)
         .context("cannot reach Zed; reconnect the project and open a new terminal")?;
-    stream.set_read_timeout(Some(REQUEST_TIMEOUT))?;
+    stream.set_read_timeout((!args.wait).then_some(REQUEST_TIMEOUT))?;
     stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
     stream.write_all(&(request.len() as u32).to_be_bytes())?;
     stream.write_all(&request)?;
@@ -64,11 +90,11 @@ pub fn run() -> Result<()> {
     response.map_err(anyhow::Error::msg)
 }
 
-fn resolve_folders(mut paths: Vec<PathBuf>, cwd: &Path) -> Result<Vec<String>> {
+fn resolve_paths(mut paths: Vec<PathBuf>, cwd: &Path) -> Result<Vec<String>> {
     if paths.is_empty() {
         paths.push(cwd.to_path_buf());
     }
-    anyhow::ensure!(paths.len() <= 64, "expected at most 64 folders");
+    anyhow::ensure!(paths.len() <= 64, "expected at most 64 paths");
     paths
         .into_iter()
         .map(|path| {
@@ -76,10 +102,14 @@ fn resolve_folders(mut paths: Vec<PathBuf>, cwd: &Path) -> Result<Vec<String>> {
             let path = path
                 .canonicalize()
                 .with_context(|| format!("cannot open {}", path.display()))?;
-            anyhow::ensure!(path.is_dir(), "{} is not a folder", path.display());
+            anyhow::ensure!(
+                path.is_dir() || path.is_file(),
+                "{} is not a regular file or folder",
+                path.display()
+            );
             path.into_os_string()
                 .into_string()
-                .map_err(|_| anyhow::anyhow!("folder path is not UTF-8"))
+                .map_err(|_| anyhow::anyhow!("path is not UTF-8"))
         })
         .collect()
 }
@@ -93,7 +123,11 @@ impl TerminalCli {
     pub(crate) fn new(cx: &mut Context<HeadlessProject>) -> Result<Self> {
         // A private, short-lived directory prevents other users from sending requests
         // and avoids leaving a launcher that targets a later, unrelated session.
-        let directory = tempfile::Builder::new().prefix("zed-cli-").tempdir()?;
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::Builder::new()
+            .prefix("zed-cli-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()?;
         let socket = directory.path().join("cli.sock");
         let listener = UnixListener::bind(&socket)?;
         std::os::unix::fs::symlink(std::env::current_exe()?, directory.path().join("zed"))?;
@@ -106,29 +140,40 @@ impl TerminalCli {
                         break;
                     }
                 };
-                let request = async {
+                // A sudoedit session can last for hours. Keep accepting other terminals
+                // and never hold the project alive while waiting for a tab to close.
+                let project = project.clone();
+                cx.spawn(async move |cx| {
                     let result = async {
-                        let request = read_request(&mut stream).await?;
+                        let request = read_request(&mut stream).fuse();
+                        let timeout = cx.background_executor().timer(REQUEST_TIMEOUT).fuse();
+                        futures::pin_mut!(request, timeout);
+                        let request = futures::select! {
+                            request = request => request?,
+                            _ = timeout => anyhow::bail!("reading terminal request timed out"),
+                        };
                         let project = project.upgrade().context("remote project was closed")?;
-                        HeadlessProject::open_terminal_folders(
+                        let open = HeadlessProject::open_terminal_paths(
                             project,
                             request.paths,
                             request.add,
+                            request.wait,
                             cx.clone(),
                         )
-                        .await
+                        .fuse();
+                        if request.wait {
+                            return open.await;
+                        }
+                        futures::pin_mut!(open);
+                        futures::select! {
+                            result = open => result,
+                            _ = timeout => Err(anyhow::anyhow!("opening paths timed out")),
+                        }
                     }
                     .await;
-                    write_response(&mut stream, result).await
-                }
-                .fuse();
-                let timeout = cx.background_executor().timer(REQUEST_TIMEOUT).fuse();
-                futures::pin_mut!(request, timeout);
-                let result = futures::select! {
-                    result = request => result,
-                    _ = timeout => Err(anyhow::anyhow!("opening folders timed out")),
-                };
-                result.log_err();
+                    write_response(&mut stream, result).await.log_err();
+                })
+                .detach();
             }
         });
         Ok(Self {
@@ -150,13 +195,13 @@ async fn read_request(stream: &mut UnixStream) -> Result<Request> {
     let mut length = [0; 4];
     stream.read_exact(&mut length).await?;
     let length = u32::from_be_bytes(length) as usize;
-    anyhow::ensure!(length <= MAX_MESSAGE_BYTES, "folder request is too large");
+    anyhow::ensure!(length <= MAX_MESSAGE_BYTES, "path request is too large");
     let mut request = vec![0; length];
     stream.read_exact(&mut request).await?;
     let request: Request = serde_json::from_slice(&request)?;
     anyhow::ensure!(
         !request.paths.is_empty() && request.paths.len() <= 64,
-        "expected 1 to 64 folders"
+        "expected 1 to 64 paths"
     );
     Ok(request)
 }
@@ -181,19 +226,31 @@ mod tests {
         let folder = temporary.path().join("folder with spaces");
         std::fs::create_dir(&folder)?;
         let expected = vec![folder.canonicalize()?.to_string_lossy().into_owned()];
-        assert_eq!(resolve_folders(vec![], &folder)?, expected);
-        assert_eq!(resolve_folders(vec![".".into()], &folder)?, expected);
+        assert_eq!(resolve_paths(vec![], &folder)?, expected);
+        assert_eq!(resolve_paths(vec![".".into()], &folder)?, expected);
         assert_eq!(
-            resolve_folders(vec!["folder with spaces".into()], temporary.path())?,
+            resolve_paths(vec!["folder with spaces".into()], temporary.path())?,
             expected
         );
         assert_eq!(
-            resolve_folders(vec![folder.clone()], temporary.path())?,
+            resolve_paths(vec![folder.clone()], temporary.path())?,
             expected
         );
         std::fs::write(temporary.path().join("file"), "data")?;
-        assert!(resolve_folders(vec!["file".into()], temporary.path()).is_err());
-        assert!(resolve_folders(vec!["missing".into()], temporary.path()).is_err());
+        assert_eq!(
+            resolve_paths(vec!["file".into()], temporary.path())?,
+            vec![
+                temporary
+                    .path()
+                    .join("file")
+                    .canonicalize()?
+                    .to_string_lossy()
+                    .into_owned()
+            ]
+        );
+        assert!(Args::try_parse_from(["zed", "--wait", "file"]).is_ok());
+        assert!(Args::try_parse_from(["zed", "--wait", "--add", "."]).is_err());
+        assert!(resolve_paths(vec!["missing".into()], temporary.path()).is_err());
         assert!(Args::try_parse_from(["zed", "--new"]).is_err());
         assert!(Args::try_parse_from(["zed", "--add", "."]).is_ok());
         Ok(())
@@ -208,10 +265,12 @@ mod tests {
                 serde_json::to_vec(&Request {
                     paths: vec!["/tmp".into(); 65],
                     add: false,
+                    wait: false,
                 })?,
                 serde_json::to_vec(&Request {
                     paths: vec![],
                     add: true,
+                    wait: false,
                 })?,
             ] {
                 let (mut sender, mut receiver) = UnixStream::pair()?;

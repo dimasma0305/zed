@@ -38,6 +38,16 @@ pub(crate) fn init_terminal_launcher(cx: &mut App) {
             let window = window.window_handle().downcast::<MultiWorkspace>();
             cx.spawn(async move |_, cx| {
                 let result = match window {
+                    Some(window) if request.files => {
+                        open_files_from_terminal(
+                            source,
+                            request.paths.clone(),
+                            request.wait,
+                            window,
+                            cx,
+                        )
+                        .await
+                    }
                     Some(window) => {
                         open_project_from_terminal(source, request.paths.clone(), window, cx).await
                     }
@@ -50,6 +60,47 @@ pub(crate) fn init_terminal_launcher(cx: &mut App) {
         .detach();
     })
     .detach();
+}
+
+async fn open_files_from_terminal(
+    source: Entity<Workspace>,
+    paths: Vec<PathBuf>,
+    wait: bool,
+    window: WindowHandle<MultiWorkspace>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    let items = window
+        .update(cx, |multi_workspace, window, cx| {
+            window.activate_window();
+            multi_workspace.activate(source.clone(), None, window, cx);
+            source.update(cx, |workspace, cx| {
+                workspace.open_paths(paths, OpenOptions::default(), None, window, cx)
+            })
+        })?
+        .await;
+    drop(source);
+    let mut releases = Vec::new();
+    let mut subscriptions = Vec::new();
+    for item in items {
+        let item = item.context("remote file could not be opened")??;
+        if wait {
+            let (sender, receiver) = oneshot::channel();
+            subscriptions.push(cx.update(|cx| {
+                item.on_release(
+                    cx,
+                    Box::new(move |_| {
+                        // The terminal may have disconnected while the tab was open.
+                        if sender.send(()).is_err() {
+                            log::debug!("terminal stopped waiting for the file");
+                        }
+                    }),
+                )
+            }));
+            releases.push(receiver);
+        }
+    }
+    futures::future::try_join_all(releases).await?;
+    Ok(())
 }
 
 async fn open_project_from_terminal(
@@ -958,7 +1009,7 @@ mod tests {
         let fs = FakeFs::new(server_cx.executor());
         fs.insert_tree(
             path!("/terminal-projects"),
-            json!({"original": {}, "other": {}}),
+            json!({"original": {"file with spaces.txt": "editable"}, "other": {}}),
         )
         .await;
         server_cx.update(HeadlessProject::init);
@@ -997,6 +1048,31 @@ mod tests {
                 multi_workspace.workspace().clone()
             })
             .unwrap();
+        let source = original.clone();
+        let file = original_path.join("file with spaces.txt");
+        let mut edit = cx.spawn(move |mut cx| async move {
+            open_files_from_terminal(source, vec![file], true, window, &mut cx).await
+        });
+        cx.run_until_parked();
+        assert!((&mut edit).now_or_never().is_none());
+        window
+            .update(cx, |multi_workspace, window, cx| {
+                assert_eq!(multi_workspace.workspace(), &original);
+                let workspace = original.read(cx);
+                let item = workspace.active_item(cx).unwrap();
+                assert_eq!(
+                    item.project_path(cx).unwrap().path.as_unix_str(),
+                    "file with spaces.txt"
+                );
+                workspace.active_pane().clone().update(cx, |pane, cx| {
+                    pane.close_active_item(&Default::default(), window, cx)
+                })
+            })
+            .unwrap()
+            .await
+            .unwrap();
+        cx.run_until_parked();
+        edit.await.unwrap();
         // The mock transport serves one proxy at a time. A second transport models
         // the separate server process used by another project on the same host.
         original.update(cx, |workspace, cx| {
