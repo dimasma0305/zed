@@ -40,6 +40,9 @@ Open a file:
 zed myfile.txt
 ```
 
+If the file does not exist, Zed opens an empty tab with that name. The first
+save creates the file in the specified directory.
+
 Open a directory as a workspace:
 
 ```sh
@@ -118,7 +121,9 @@ Repeating the same project paths activates the existing project. Your original
 project stays in the sidebar. Use `zed --add path/to/folder` to add folders to the
 terminal's current project instead; those folders appear in its Project Panel.
 
-Existing files open as tabs in the connected project. Use separate commands
+Files open as tabs in the connected project. For example, `zed solve.py`
+opens an empty tab if `solve.py` is missing. Save to create it in the
+terminal's current directory. The parent directory must exist. Use separate commands
 for files and folders. Use `--wait` to wait for the file tabs to close.
 The SSH launcher supports `--add` for folders only. It does not support
 `--new` or diffs.

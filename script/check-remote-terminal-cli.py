@@ -75,6 +75,8 @@ def main():
                 (["--add", "../other", "."], [other, folder], {"Ok": None}, 0),
                 (["../file.txt", "two words.txt"], [regular_file, other_file], {"Ok": None}, 0),
                 (["--wait", str(regular_file)], [regular_file], {"Ok": None}, 0),
+                (["solve.py"], [folder / "solve.py"], {"Ok": None}, 0),
+                (["--wait", "new file.txt"], [folder / "new file.txt"], {"Ok": None}, 0),
                 (["."], [folder], {"Err": "fixture: project is closed"}, 1),
                 (None, [folder], {"Ok": None}, 0),
             ]
@@ -106,6 +108,8 @@ def main():
                         body = json.dumps(response).encode()
                         connection.sendall(struct.pack("!I", len(body)) + body)
                     stdout, stderr = process.communicate(timeout=15)
+                    assert not (folder / "solve.py").exists()
+                    assert not (folder / "new file.txt").exists()
                     assert process.returncode == expected_exit, (stdout, stderr)
                     if expected_exit:
                         assert "fixture: project is closed" in stderr
@@ -115,7 +119,7 @@ def main():
                         process.communicate()
 
         check_access_prompt(launcher, regular_file, environment)
-        for arguments in [["--wait", "--add", "."], ["missing"], ["--new"], ["."]]:
+        for arguments in [["--wait", "--add", "."], ["missing/solve.py"], ["--new"], ["."]]:
             result = subprocess.run(
                 [str(launcher), *arguments], cwd=folder, env=environment,
                 capture_output=True, text=True, timeout=15,
@@ -127,7 +131,7 @@ def main():
         )
         assert help_result.returncode == 0
         assert "current folder" in help_result.stdout
-        print("Remote launcher: 8 IPC/startup cases, 4 error cases and help passed")
+        print(f"Remote launcher: {len(cases)} IPC/startup cases, 4 error cases and help passed")
 
 
 if __name__ == "__main__":

@@ -1698,13 +1698,17 @@ impl HeadlessProject {
         for path in paths {
             let path = PathBuf::from(path);
             anyhow::ensure!(path.is_absolute(), "path must be absolute");
-            let path = fs.canonicalize(&path).await?;
-            let metadata = fs
-                .metadata(&path)
-                .await?
-                .with_context(|| format!("missing path {}", path.display()))?;
-            anyhow::ensure!(!metadata.is_fifo, "cannot open a pipe");
-            let file = !metadata.is_dir;
+            let (path, file) = if let Some(metadata) = fs.metadata(&path).await? {
+                anyhow::ensure!(!metadata.is_fifo, "cannot open a pipe");
+                (fs.canonicalize(&path).await?, !metadata.is_dir)
+            } else {
+                // Leave the final component absent so the editor creates it on first save.
+                let parent = path.parent().context("missing parent directory")?;
+                let name = path.file_name().context("missing file name")?;
+                let parent = fs.canonicalize(parent).await?;
+                anyhow::ensure!(fs.is_dir(&parent).await, "expected a parent directory");
+                (parent.join(name), true)
+            };
             anyhow::ensure!(
                 files.get_or_insert(file) == &file,
                 "open files and folders in separate commands"

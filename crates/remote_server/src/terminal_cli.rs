@@ -121,14 +121,28 @@ fn resolve_paths(mut paths: Vec<PathBuf>, cwd: &Path) -> Result<Vec<String>> {
         .into_iter()
         .map(|path| {
             let path = cwd.join(path);
-            let path = path
-                .canonicalize()
-                .with_context(|| format!("cannot open {}", path.display()))?;
-            anyhow::ensure!(
-                path.is_dir() || path.is_file(),
-                "{} is not a regular file or folder",
-                path.display()
-            );
+            let path = match path.canonicalize() {
+                Ok(path) => {
+                    anyhow::ensure!(
+                        path.is_dir() || path.is_file(),
+                        "{} is not a regular file or folder",
+                        path.display()
+                    );
+                    path
+                }
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::NotFound
+                        && !path.is_symlink()
+                        && !path.as_os_str().as_encoded_bytes().ends_with(b"/")
+                        && path.parent().is_some_and(Path::is_dir) =>
+                {
+                    // The project resolves the parent and opens a new buffer on this path.
+                    path
+                }
+                Err(error) => {
+                    return Err(error).with_context(|| format!("cannot open {}", path.display()));
+                }
+            };
             path.into_os_string()
                 .into_string()
                 .map_err(|_| anyhow::anyhow!("path is not UTF-8"))
@@ -272,7 +286,15 @@ mod tests {
         );
         assert!(Args::try_parse_from(["zed", "--wait", "file"]).is_ok());
         assert!(Args::try_parse_from(["zed", "--wait", "--add", "."]).is_err());
-        assert!(resolve_paths(vec!["missing".into()], temporary.path()).is_err());
+        assert_eq!(
+            resolve_paths(vec!["solve.py".into()], &folder)?,
+            vec![folder.join("solve.py").to_string_lossy()]
+        );
+        assert!(!folder.join("solve.py").exists());
+        assert!(resolve_paths(vec!["missing/solve.py".into()], &folder).is_err());
+        assert!(resolve_paths(vec!["missing/".into()], &folder).is_err());
+        std::os::unix::fs::symlink("missing", folder.join("broken"))?;
+        assert!(resolve_paths(vec!["broken".into()], &folder).is_err());
         assert!(Args::try_parse_from(["zed", "--new"]).is_err());
         assert!(Args::try_parse_from(["zed", "--add", "."]).is_ok());
         Ok(())

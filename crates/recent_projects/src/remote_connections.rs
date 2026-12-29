@@ -667,7 +667,7 @@ async fn wait_while_reconnecting(remote_client: &Entity<RemoteClient>, cx: &mut 
 mod tests {
     use super::*;
     use extension::ExtensionHostProxy;
-    use fs::FakeFs;
+    use fs::{FakeFs, Fs};
     use gpui::{AppContext, Entity, TestAppContext};
     use http_client::BlockedHttpClient;
     use project::Project;
@@ -1073,6 +1073,39 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         edit.await.unwrap();
+
+        let new_file = original_path.join("solve.py");
+        open_files_from_terminal(
+            original.clone(),
+            vec![new_file.clone()],
+            false,
+            window,
+            &mut cx.to_async(),
+        )
+        .await
+        .unwrap();
+        assert!(fs.metadata(&new_file).await.unwrap().is_none());
+        window
+            .update(cx, |_, window, cx| {
+                original.update(cx, |workspace, cx| {
+                    let item = workspace.active_item(cx).unwrap();
+                    assert_eq!(
+                        item.project_path(cx).unwrap().path.as_unix_str(),
+                        "solve.py"
+                    );
+                    let editor = workspace.active_item_as::<Editor>(cx).unwrap();
+                    editor.update(cx, |editor, cx| {
+                        assert!(editor.text(cx).is_empty());
+                        editor.set_text("print(42)\n", window, cx);
+                    });
+                    workspace.save_active_item(workspace::SaveIntent::Save, window, cx)
+                })
+            })
+            .unwrap()
+            .await
+            .unwrap();
+        assert_eq!(fs.load(&new_file).await.unwrap().trim_end(), "print(42)");
+
         // The mock transport serves one proxy at a time. A second transport models
         // the separate server process used by another project on the same host.
         original.update(cx, |workspace, cx| {

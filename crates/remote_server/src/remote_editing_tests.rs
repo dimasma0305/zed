@@ -370,7 +370,10 @@ async fn test_terminal_cli_routes_files_to_the_existing_project(
                 assert!(request.files && request.wait);
                 assert_eq!(
                     request.paths,
-                    vec![PathBuf::from(path!("/cli/file with spaces"))]
+                    vec![
+                        PathBuf::from(path!("/cli/file with spaces")),
+                        PathBuf::from(path!("/cli/solve.py"))
+                    ]
                 );
                 request.clone().respond(Ok(()));
             }
@@ -380,14 +383,24 @@ async fn test_terminal_cli_routes_files_to_the_existing_project(
     let folder = path!("/cli/folder").to_string();
     HeadlessProject::open_terminal_paths(
         headless.clone(),
-        vec![file.clone()],
+        vec![file.clone(), path!("/cli/solve.py").into()],
         false,
         true,
         server_cx.to_async(),
     )
     .await
     .unwrap();
-    for paths in [vec![folder.clone()], vec![file, folder]] {
+    assert!(
+        fs.metadata(path!("/cli/solve.py").as_ref())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    for paths in [
+        vec![folder.clone()],
+        vec![file, folder],
+        vec![path!("/cli/missing/solve.py").into()],
+    ] {
         assert!(
             HeadlessProject::open_terminal_paths(
                 headless.clone(),
